@@ -11,7 +11,8 @@
               能量刻度、直方图、死时间/丢包校正、寻峰拟合、显示、存储、文本控制台
 ```
 
-功能总结见 [docs/summary.md](docs/summary.md)，协议细节见 [docs/protocol.md](docs/protocol.md)，FPGA 顶层 Block Design（Vivado 导出）见 [docs/mca_block.pdf](docs/mca_block.pdf)。
+功能总结见 [docs/summary.md](docs/summary.md)，协议细节见 [docs/protocol.md](docs/protocol.md)，FPGA 顶层 Block Design（Vivado 导出）见 [docs/mca_block.pdf](docs/mca_block.pdf)，
+拟定的探测器输入信号、整链路仿真和性能参数见 [docs/chain_sim.md](docs/chain_sim.md)。
 
 ## 目录
 
@@ -19,7 +20,7 @@
 |------|------|
 | `fpga/rtl` | Verilog 模块：`adc_if`、`pulse_proc`（滤波与判别）、`wave_capture`、`rgmii_if`、`eth_*`（硬件 UDP/ARP）、`mcev_packer`、`test_pulser`、`phy_rst`、`led_drv` |
 | `fpga/constr` | 达芬奇Pro 引脚与时序约束 |
-| `fpga/sim` | xsim 测试台：`tb_pulse`（滤波链）、`tb_top`（整机，含 PHY 与 AD9280 模型） |
+| `fpga/sim` | xsim 测试台：`tb_pulse`（滤波链）、`tb_top`（整机，含 PHY 与 AD9280 模型）、`tb_chain` + `chain_sim.py`（探测器输入到终端的整链路仿真） |
 | `fpga/scripts/block_design.tcl` | 顶层 Block Design，生成 Vivado 工程 |
 | `fpga/scripts/build.tcl` | 全流程：建工程 → 综合 → 实现 → 位流 |
 | `mcu/app` | 与硬件无关的 MCU 应用（协议、FPGA 链路、能谱、寻峰、界面、控制台…） |
@@ -85,6 +86,7 @@ FF 5749、BRAM 5.5、DSP 7。
 ```
 python fpga/sim/run_sim.py tb_pulse
 python fpga/sim/run_sim.py tb_top --giga 1     # 千兆；--giga 0 百兆
+python fpga/sim/chain_sim.py                   # 整链路：拟定的探测器输入 → RTL → UDP → mca_host
 ```
 
 `tb_top` 走完整链路：PHY 模型收发以太网帧，`tb_top_frames.py` 检查 ARP、命令应答、事件能量（误差 ≤ 0.5%）、

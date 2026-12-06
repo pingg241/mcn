@@ -11,6 +11,7 @@
 
 假 FPGA（代替 FPGA 测 MCU / 宿主版 MCU 程序）：
     python mca_tool.py fake-fpga --ip 127.0.0.2 [--rate 5000] [--loss 0.01]
+    python mca_tool.py fake-fpga --ip 127.0.0.2 --replay <目录>   回放整链路仿真（fpga/sim/chain_sim.py）的事件
 
 MCU 文本控制台（UDP 6000）：
     python mca_tool.py --mcu 192.168.1.20 mcu status          任意控制台命令，help 看命令表
@@ -26,6 +27,7 @@ import socket
 import struct
 import sys
 import time
+from pathlib import Path
 
 import mcaproto as P
 
@@ -322,6 +324,9 @@ class Spectrum:
         return self.r * 661.7 * math.sqrt(e / 661.7) / 2.3548
 
     def sample(self):
+        return max(0, min(65535, int(self.sample_kev() * self.GAIN)))
+
+    def sample_kev(self):
         u = random.random()
         e0, w, _ = random.choices(self.lines, weights=[x[1] for x in self.lines])[0]
         if u < 0.35:                                     # 全能峰
@@ -335,11 +340,49 @@ class Spectrum:
             e = random.gauss(eb, self.sigma(eb) * 1.5)
         else:                                            # 低能本底
             e = random.expovariate(1 / 80.0)
-        return max(0, min(65535, int(e * self.GAIN)))
+        return e
+
+
+class Replay:
+    """回放 fpga/sim/chain_sim.py 的 RTL 仿真输出（events.txt、counters.txt、summary.txt）。
+
+    清计数器后从头开始；采集开始后按实际时间推进，到某一拍时发出时间戳不晚于最近一次计数器快照的事件，
+    心跳里的计数取这次快照。
+    """
+
+    def __init__(self, d):
+        d = Path(d)
+        s = dict(ln.split() for ln in (d / "summary.txt").read_text().splitlines() if ln.strip())
+        self.t_run = int(s["t_run"])
+        self.ev = [tuple(map(int, ln.split())) for ln in open(d / "events.txt") if ln.strip()]
+        self.cnt = [tuple(map(int, ln.split())) for ln in open(d / "counters.txt") if ln.strip()]
+        self.cnt.append(tuple(int(s[k]) for k in ("ts_end", "total", "pileup", "dropped", "sat", "ticks", "busy")))
+        self.restart()
+
+    def restart(self):
+        self.t0 = None
+        self.i = self.j = 0
+        self.c = (0, 0, 0, 0, 0, 0)             # total pileup dropped sat ticks busy
+
+    def advance(self, now):
+        if self.t0 is None:
+            self.t0 = now
+        tick = self.t_run + int((now - self.t0) * P.FS_HZ)
+        while self.j < len(self.cnt) and self.cnt[self.j][0] <= tick:
+            self.c = self.cnt[self.j][1:]
+            self.j += 1
+        upto = self.cnt[self.j - 1][0] if self.j else self.t_run
+        if self.j == len(self.cnt):
+            upto = 1 << 62
+        out = []
+        while self.i < len(self.ev) and self.ev[self.i][0] <= upto:
+            out.append(self.ev[self.i])
+            self.i += 1
+        return out
 
 
 class FakeFpga:
-    def __init__(self, ip, rate, loss, fwhm):
+    def __init__(self, ip, rate, loss, fwhm, replay=None):
         self.cs = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.es = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.cs.bind((ip, P.PORT_CMD))
@@ -348,6 +391,7 @@ class FakeFpga:
         self.rate = rate
         self.loss = loss
         self.spec = Spectrum(fwhm)
+        self.replay = Replay(replay) if replay else None
         self.regs = {v: 0 for v in P.REG.values()}
         defaults = dict(FAST_K=8, FAST_GAP=8, THRESHOLD=64, SLOW_K=64, SLOW_M=32, PZ_M=1023 * 256,
                         PEAK_DELAY=63, PEAK_WIN=42, BLR_SHIFT=9, PILEUP_WIN=112, BLR_HOLD=184,
@@ -416,6 +460,8 @@ class FakeFpga:
                 st = P.ST_BAD_ADDR
         elif cmd == P.CMD_CLEAR_COUNTERS:
             self.reset_counters()
+            if self.replay:
+                self.replay.restart()
         elif cmd == P.CMD_SET_STREAM:
             if 1 <= a <= 64 and 1 <= v <= 10000:
                 self.stream_n, self.stream_ms = a, v
@@ -428,6 +474,8 @@ class FakeFpga:
         elif cmd == P.CMD_RESET:
             self.regs[P.REG["CTRL"]] = 0
             self.reset_counters()
+            if self.replay:
+                self.replay.restart()
         elif cmd == P.CMD_SET_NET:
             pass
         else:
@@ -444,7 +492,12 @@ class FakeFpga:
         dt = now - self.t_last
         self.t_last = now
         n_ticks = int(dt * P.FS_HZ)
-        if self.running:
+        if self.running and self.replay:
+            for t, e, fl in self.replay.advance(now):
+                if not (fl & P.EV_PILEUP and self.regs[P.REG["CTRL"]] & P.CTRL_PU_DISCARD):
+                    self.push((t, e, fl))
+            self.total, self.pileup, self.dropped, self.sat, self.ticks, self.busy = self.replay.c
+        elif self.running:
             test = self.regs[P.REG["CTRL"]] & P.CTRL_SRC_TEST
             rate = self.regs[P.REG["TP_RATE"]] / 2**32 * P.FS_HZ if test else self.rate
             w = self.regs[P.REG["PILEUP_WIN"]]
@@ -539,7 +592,7 @@ class FakeFpga:
 
 
 def cmd_fake(a):
-    FakeFpga(a.ip, a.rate, a.loss, a.fwhm).serve()
+    FakeFpga(a.ip, a.rate, a.loss, a.fwhm, a.replay).serve()
 
 
 # ---------------- MCU 控制台 ----------------
@@ -651,6 +704,7 @@ def main():
     s.add_argument("--rate", type=float, default=5000)
     s.add_argument("--loss", type=float, default=0.0)
     s.add_argument("--fwhm", type=float, default=0.07, help="662 keV 处相对 FWHM")
+    s.add_argument("--replay", help="回放 chain_sim.py 的 RTL 仿真输出目录，代替合成能谱")
     s.set_defaults(fn=cmd_fake)
 
     s = sub.add_parser("mcu", help="MCU 控制台命令")

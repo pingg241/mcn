@@ -129,7 +129,7 @@ BRAM 5.5、DSP 7；时序收敛（WNS +0.221 ns，WHS +0.036 ns）。
 - `mca_tool.py`：
   - 直连 FPGA：`ping`、`status`、`read`、`write`、`setup`（按物理参数配置）、`run`（采谱存 CSV、可画图）、`wave`、`listen`。
   - `fake-fpga`：假 FPGA。合成 NaI 能谱（Cs-137、Co-60、K-40、Ba-K + 本底），计数率可设，可模拟 UDP 丢包；
-    会应答命令、发心跳和波形，没有板子也能调终端。
+    会应答命令、发心跳和波形，没有板子也能调终端。`--replay` 改为回放整链路仿真的 RTL 事件。
   - `mcu`、`mcu-spec`：远程调用终端控制台，下载能谱为 CSV。
 - `mcaproto.py`：Python 版协议（打包/解包、寄存器表、`filter_params()`）。
 
@@ -141,6 +141,7 @@ BRAM 5.5、DSP 7；时序收敛（WNS +0.221 ns，WHS +0.036 ns）。
 | `tb_top`（xsim，千兆 / 百兆） | 整机 + PHY 模型 + AD9280 模型。检查 ARP 应答；全部命令及错误应答；事件能量（测试源偏差 +0.02%，ADC 注入最大误差 0.098%）；FPGA 计数与收到的事件数一致；心跳；波形包 |
 | 单元测试（`xmake run tests`，99 项） | 协议、滤波参数换算（与 Python 对照）、寻峰、刻度、采集统计与丢失补偿、配置与存储、FPGA 链路状态机、波形重组、本地控制台 |
 | `e2e_host.py` | 假 FPGA + mca_host 全流程。检查发现与配置；计数；丢包率和补偿系数（模拟 1% 丢包）；校正计数率（20000 cps ±5%）；Cs-137 峰位和 7% 分辨率；两点刻度后 Co-60 1173 keV ±3 keV；CSV 导出；存谱、调谱、恢复采集；抓波形；读寄存器。三页截图存到 `build/e2e/` |
+| `chain_sim.py`（xsim + mca_host） | 整链路：拟定的 NaI 探测器输入 → 前放 / AD9280 模型 → `pulse_proc` RTL → 假 FPGA 回放 → mca_host。能量线性、电子学分辨率、计数率特性、混合源能谱，结果见 [chain_sim.md](chain_sim.md) |
 
 ## 7. 构建与依赖
 
@@ -154,3 +155,4 @@ BRAM 5.5、DSP 7；时序收敛（WNS +0.221 ns，WHS +0.036 ns）。
 - 以上全部在仿真、单元测试和宿主版端到端测试中通过，**还没上板**。
 - 上板要先核对的参数：RGMII 延时和相位、ADC 采样相位、MCU 板引脚、屏方向和反显、SPI 速率。
   这些列在 README"上板前要核对的假设"里。
+- 按拟定的 NaI 输入做的整链路仿真：20 kcps 以内各项正常；计数率上限约 50 kcps，受 8 位 ADC 范围限制。见 [chain_sim.md](chain_sim.md)。
