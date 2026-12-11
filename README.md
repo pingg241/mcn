@@ -11,8 +11,9 @@
               能量刻度、直方图、死时间/丢包校正、寻峰拟合、显示、存储、文本控制台
 ```
 
-功能总结见 [docs/summary.md](docs/summary.md)，协议细节见 [docs/protocol.md](docs/protocol.md)，FPGA 顶层 Block Design（Vivado 导出）见 [docs/mca_block.pdf](docs/mca_block.pdf)，
-拟定的探测器输入信号、整链路仿真和性能参数见 [docs/chain_sim.md](docs/chain_sim.md)。
+课程设计仿真见[结果说明](docs/chain_sim.md)和[报告 PDF](docs/chain_sim/report.pdf)。
+
+功能总结见 [docs/summary.md](docs/summary.md)，协议细节见 [docs/protocol.md](docs/protocol.md)，FPGA 顶层 Block Design（Vivado 导出）见 [docs/mca_block.pdf](docs/mca_block.pdf)。
 
 ## 目录
 
@@ -20,7 +21,7 @@
 |------|------|
 | `fpga/rtl` | Verilog 模块：`adc_if`、`pulse_proc`（滤波与判别）、`wave_capture`、`rgmii_if`、`eth_*`（硬件 UDP/ARP）、`mcev_packer`、`test_pulser`、`phy_rst`、`led_drv` |
 | `fpga/constr` | 达芬奇Pro 引脚与时序约束 |
-| `fpga/sim` | xsim 测试台：`tb_pulse`（滤波链）、`tb_top`（整机，含 PHY 与 AD9280 模型）、`tb_chain` + `chain_sim.py`（探测器输入到终端的整链路仿真） |
+| `fpga/sim` | `tb_pulse` 验证滤波，`tb_top` 验证 FPGA 顶层及以太网。`tb_chain` 与 `chain_sim.py` 处理探测器脉冲并将 RTL 事件回放到宿主版终端。 |
 | `fpga/scripts/block_design.tcl` | 顶层 Block Design，生成 Vivado 工程 |
 | `fpga/scripts/build.tcl` | 全流程：建工程 → 综合 → 实现 → 位流 |
 | `mcu/app` | 与硬件无关的 MCU 应用（协议、FPGA 链路、能谱、寻峰、界面、控制台…） |
@@ -81,17 +82,16 @@ vivado -mode batch -nojournal -log build/vivado.log -source scripts/build.tcl
 Add Configuration Memory Device 后烧写）。这两个文件随仓库提交，和当前源码一致；改了 RTL 重新编译后记得一起提交。当前结果：WNS +0.221 ns、WHS +0.036 ns；LUT 4183（20%）、
 FF 5749、BRAM 5.5、DSP 7。
 
-仿真（Vivado 自带 xsim）：
+仿真使用 Vivado 自带的 xsim，以下命令在仓库根目录执行。
 
 ```
 python fpga/sim/run_sim.py tb_pulse
 python fpga/sim/run_sim.py tb_top --giga 1     # 千兆；--giga 0 百兆
-python fpga/sim/chain_sim.py                   # 整链路：拟定的探测器输入 → RTL → UDP → mca_host
+python fpga/sim/chain_sim.py                  # 探测器模型 → 脉冲处理 RTL → UDP 回放 → mca_host
 ```
 
-`tb_top` 走完整链路：PHY 模型收发以太网帧，`tb_top_frames.py` 检查 ARP、命令应答、事件能量（误差 ≤ 0.5%）、
-心跳与波形包。仿真的就是顶层 Block Design：第一次运行或改了 `block_design.tcl`、`rtl/` 之后，会先用 Vivado 生成仿真版工程
-`build/mca_sim/`（心跳 1 ms、PHY 复位 100 拍，其余和上板的一样），约半分钟。
+`tb_top` 仿真 FPGA 顶层，由 PHY 模型收发以太网帧。`tb_top_frames.py` 检查 ARP、命令应答、事件能量（误差 ≤ 0.5%）、心跳与波形包。
+首次运行或修改 `block_design.tcl`、`rtl/` 后，Vivado 会先生成 `fpga/build/mca_sim/`。该工程的心跳间隔为 1 ms，PHY 复位为 100 拍。
 
 不接 MCU 时可以用 PC 直接测板子（网口直连 PC，PC 设 192.168.1.x）：
 

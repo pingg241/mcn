@@ -1,7 +1,7 @@
 # FPGA ↔ MCU 通信协议
 
-按《核脉冲多道分析器顶层设计》第 5 节实现，本文补全了规划里没写死的细节（寄存器表、波形包、状态位、
-SET_NET 下标等）。实现以 `fpga/rtl/mca_regs.vh`、`tools/mcaproto.py`、`mcu/app/mca_proto.h` 为准，三者一致。
+协议沿用《核脉冲多道分析器顶层设计》的包格式，并补充了寄存器表、波形包、状态位和 SET_NET 下标。
+相关实现见 `fpga/rtl/mca_regs.vh`、`tools/mcaproto.py` 和 `mcu/app/mca_proto.h`。
 
 - 全部字段**大端**；每个包以 4 字节 ASCII magic 开头。
 - 时间单位：ADC 采样拍，32 MHz，1 拍 = 31.25 ns。
@@ -98,16 +98,15 @@ MCU 按 `道址 = E >> (16 − log2 道数)` 进谱。
 | 12 | 4 | pkt_seq，下一个 MCEV 的序号 |
 | 16 | 8 | total_events，触发总数（含堆积） |
 | 24 | 4 | pileup_events |
-| 28 | 4 | dropped_events，事件 FIFO 满或尚无主机而丢弃 |
+| 28 | 4 | dropped_events，事件 FIFO 满时丢弃的事件数 |
 | 32 | 8 | total_ticks，RUN 期间的拍数（实时间） |
 | 40 | 8 | busy_ticks，死时间拍数 |
 | 48 | 4 | adc_sat_events |
 | 52 | 4 | status_flags |
 | 56 | 8 | 保留 |
 
-**busy_ticks 的定义**：每个触发 t 周围 [t−W, t+W]（W = PILEUP_WIN）的并集。这段时间里出现的事件都会被标为堆积，
-所以 `live = total_ticks − busy_ticks` 正好是"能产生干净事件"的时间，干净计数 / 活时间就是无偏的真实计数率。
-INHIBIT（基线越界等）期间也计入 busy。
+每次触发将与上次触发的间隔计入 `busy_ticks`，单次最多计入 2W 拍（W = PILEUP_WIN）。RUN 期间进入 INHIBIT 时也累计死时间。
+终端从 `total_ticks` 扣除 `busy_ticks` 得到活时间，用补偿后的进谱计数除以活时间估计计数率。堆积漏判和 ADC 饱和会影响该估计。
 
 status_flags（同 STATUS 寄存器、GET_STATUS 应答）：
 

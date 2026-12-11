@@ -202,7 +202,7 @@ def robust(x, k=4.0):
     return float(m), float(s), int(sel.sum())
 
 
-C_DARK, C_ORANGE, C_BLUE, C_GRAY, C_LIGHT = "#1B242B", "#C2410C", "#2F6690", "#85909A", "#BAC3CA"
+C_DARK, C_GRAY, C_LIGHT = "#171717", "#626262", "#a8a8a8"
 
 
 def plt_setup():
@@ -213,7 +213,7 @@ def plt_setup():
         "font.sans-serif": ["Microsoft YaHei", "DengXian", "SimHei", "Noto Sans CJK SC", "DejaVu Sans"],
         "axes.unicode_minus": False, "font.size": 10, "axes.spines.top": False, "axes.spines.right": False,
         "axes.edgecolor": C_GRAY, "axes.labelcolor": C_DARK, "xtick.color": C_DARK, "ytick.color": C_DARK,
-        "axes.grid": True, "grid.color": "#E3E7EA", "grid.linewidth": 0.6, "legend.frameon": False,
+        "axes.grid": True, "grid.color": "#e5e5e5", "grid.linewidth": 0.6, "legend.frameon": False,
         "savefig.dpi": 150, "savefig.bbox": "tight"})
     return plt
 
@@ -246,11 +246,11 @@ def rep_wave():
     ax[0].plot(us, v, color=C_DARK, lw=1.0, label="前放输出（不含噪声）")
     ax[0].set_ylabel("LSB")
     ax[0].legend(loc="upper right", ncol=2)
-    ax[1].plot(us, ff, color=C_BLUE, lw=1.0, label="快滤波（÷kf）")
+    ax[1].plot(us, ff, color=C_DARK, lw=1.0, label="快滤波（÷kf）")
     ax[1].axhline(thr, color=C_GRAY, ls="--", lw=0.8, label="触发阈值")
     ax[1].set_ylabel("LSB")
     ax[1].legend(loc="upper right", ncol=2)
-    ax[2].plot(us, tz, color=C_ORANGE, lw=1.0, label="梯形（慢滤波，基线已扣除）")
+    ax[2].plot(us, tz, color=C_DARK, lw=1.0, label="梯形（慢滤波，基线已扣除）")
     prev, dy = -1e9, 0
     for t, en, fl in evs:
         dy = dy - 13 if t - prev < 10 else 0
@@ -270,8 +270,8 @@ def rep_wave():
     fig, ax = plt.subplots(figsize=(8, 3.4))
     ax.plot(us[sel], code[sel], ".", ms=3, color=C_GRAY, label="ADC 采样")
     ax.plot(us[sel], v[sel], color=C_DARK, lw=1.0, label="前放输出")
-    ax.plot(us[sel], ff[sel] + DET["base"], color=C_BLUE, lw=1.0, label="快滤波（÷kf，加基线）")
-    ax.plot(us[sel], tz[sel] + DET["base"], color=C_ORANGE, lw=1.4, label="梯形（加基线）")
+    ax.plot(us[sel], ff[sel] + DET["base"], color=C_GRAY, ls="--", lw=1.0, label="快滤波（÷kf，加基线）")
+    ax.plot(us[sel], tz[sel] + DET["base"], color=C_DARK, ls="-.", lw=1.2, label="梯形（加基线）")
     ax.set_xlabel("时间（µs）")
     ax.set_ylabel("LSB")
     ax.legend(loc="lower right")
@@ -316,10 +316,10 @@ def rep_lines():
 
     fig, ax = plt.subplots(1, 2, figsize=(9, 3.4))
     ax[0].axhline(0, color=C_GRAY, lw=0.8)
-    ax[0].errorbar(E, resid, yerr=sd / b / np.sqrt(n), fmt="o", ms=4, color=C_ORANGE, capsize=2)
+    ax[0].errorbar(E, resid, yerr=sd / b / np.sqrt(n), fmt="o", ms=4, color=C_DARK, capsize=2)
     ax[0].set_xlabel("能量（keV）")
     ax[0].set_ylabel("线性拟合残差（keV）")
-    ax[1].errorbar(E, fwhm, yerr=fwhm_err, fmt="o", ms=4, color=C_BLUE, capsize=2)
+    ax[1].errorbar(E, fwhm, yerr=fwhm_err, fmt="o", ms=4, color=C_DARK, capsize=2)
     ax[1].set_ylim(0, max(fwhm + fwhm_err) * 1.3)
     ax[1].set_xlabel("能量（keV）")
     ax[1].set_ylabel("电子学 FWHM（keV）")
@@ -371,10 +371,10 @@ def rep_rate():
     R = np.array([r["rate"] for r in rows])
 
     fig, ax = plt.subplots(1, 2, figsize=(9, 3.6))
-    ax[0].plot(R, R, color=C_GRAY, lw=0.8, ls="--", label="真实计数率")
-    ax[0].plot(R, [r["icr"] for r in rows], "o-", ms=4, color=C_BLUE, label="触发（ICR）")
+    ax[0].plot(R, R, color=C_GRAY, lw=0.8, ls=":", label="真实计数率")
+    ax[0].plot(R, [r["icr"] for r in rows], "o--", ms=4, color=C_GRAY, label="触发（ICR）")
     ax[0].plot(R, [r["ocr"] for r in rows], "s-", ms=4, color=C_DARK, label="无堆积事件（OCR）")
-    ax[0].plot(R, [r["corr"] for r in rows], "D-", ms=4, color=C_ORANGE, label="死时间校正后")
+    ax[0].plot(R, [r["corr"] for r in rows], "D-.", ms=4, color=C_DARK, label="死时间校正后")
     ax[0].set_xscale("log")
     ax[0].set_yscale("log")
     ax[0].set_xlabel("输入计数率（cps）")
@@ -383,11 +383,11 @@ def rep_rate():
     ok = R < 1.5e5                                   # 200 kcps 时已完全饱和，放在图外用文字说明
     ax[1].axhline(0, color=C_GRAY, lw=0.8)
     ax[1].errorbar(R[ok], [r["err_pct"] for r, k in zip(rows, ok) if k],
-                   yerr=[r["stat_pct"] for r, k in zip(rows, ok) if k], fmt="D-", ms=4, color=C_ORANGE, capsize=2,
+                   yerr=[r["stat_pct"] for r, k in zip(rows, ok) if k], fmt="D-", ms=4, color=C_DARK, capsize=2,
                    label="校正后计数率偏差（误差棒 1/√N）")
-    ax[1].plot(R[ok], [r["hidden_pct"] for r, k in zip(rows, ok) if k], "o-", ms=4, color=C_BLUE,
+    ax[1].plot(R[ok], [r["hidden_pct"] for r, k in zip(rows, ok) if k], "o--", ms=4, color=C_GRAY,
                label="无堆积事件中漏判的堆积")
-    ax[1].plot(R[ok], [r["sat_pct"] for r, k in zip(rows, ok) if k], "^-", ms=4, color=C_GRAY, label="ADC 饱和事件")
+    ax[1].plot(R[ok], [r["sat_pct"] for r, k in zip(rows, ok) if k], "^-.", ms=4, color=C_GRAY, label="ADC 饱和事件")
     if not ok.all():
         r = rows[-1]
         note = [f"{r['rate'] / 1e3:.0f} kcps：{r['sat_pct']:.0f}% 事件饱和，", f"校正后偏差 {r['err_pct']:.0f}%（图外）"]
@@ -569,7 +569,7 @@ def rep_spectrum():
         if abs(p["kev"] - E0) < 30:
             y = hm[int(p["kev"] // 5)]
             ax.annotate(f"{nm}\n{p['kev']:.1f} keV\n{p['res_pct']:.2f}%", (p["kev"], y), xytext=(dx.get(E0, 0), 12),
-                        textcoords="offset points", ha="center", fontsize=8.5, color=C_ORANGE)
+                        textcoords="offset points", ha="center", fontsize=8.5, color=C_DARK)
     ax.set_yscale("log")
     ax.set_ylim(0.8, ht.max() * 8)
     ax.set_xlabel("能量（keV）")
@@ -580,7 +580,8 @@ def rep_spectrum():
     for nm in ("spectrum", "stats"):
         f = out / f"shot_{nm}.bmp"
         if f.exists():
-            Image.open(f).save(DOCS / f"host_{nm}.png")
+            with Image.open(f) as shot:
+                shot.convert("L").save(DOCS / f"host_{nm}.png")
 
     pk = []
     for E0, nm in names.items():
